@@ -19,6 +19,7 @@ public static class MafPoolMistralExtension
     /// Default Mistral API endpoint.
     /// </summary>
     public const string DefaultMistralEndpoint = "https://api.mistral.ai/v1";
+    private static readonly Uri _defaultUri = new(DefaultMistralEndpoint, UriKind.Absolute);
 
     /// <summary>
     /// Registers a Mistral model in the agent pool with optional rate/token limits.
@@ -63,7 +64,9 @@ public static class MafPoolMistralExtension
 
     private static ValueTask<AIAgent> CreateAgent(MafOptions opts, string instructions)
     {
-        Uri uri = new Uri(string.IsNullOrEmpty(opts.Endpoint) ? DefaultMistralEndpoint : opts.Endpoint!, UriKind.Absolute);
+        Uri uri = string.IsNullOrEmpty(opts.Endpoint) || opts.Endpoint == DefaultMistralEndpoint
+            ? _defaultUri
+            : new Uri(opts.Endpoint, UriKind.Absolute);
         var client = new OpenAIClient(new ApiKeyCredential(opts.ApiKey!), new OpenAIClientOptions { Endpoint = uri });
         var chatClient = client.GetChatClient(opts.ModelId!);
         IChatClient ichatClient = chatClient.AsIChatClient();
