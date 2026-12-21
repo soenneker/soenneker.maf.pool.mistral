@@ -37,6 +37,7 @@ public static class MafPoolMistralExtension
     /// <param name="instructions">Instructions supplied to the model or processor.</param>
     /// <param name="cancellationToken">Token used to cancel the operation.</param>
     /// <returns>A task that completes when the mistral addition is complete.</returns>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     public static ValueTask AddMistral(this IMafPool pool, string poolId, string key, string modelId, string apiKey, string? endpoint = null,
         int? rps = null, int? rpm = null, int? rpd = null, int? tokensPerDay = null, string? instructions = null,
         CancellationToken cancellationToken = default)
@@ -50,18 +51,24 @@ public static class MafPoolMistralExtension
             RequestsPerMinute = rpm,
             RequestsPerDay = rpd,
             TokensPerDay = tokensPerDay,
-            AgentFactory = (opts, _) =>
-            {
-                Uri uri = new Uri(string.IsNullOrEmpty(opts.Endpoint) ? DefaultMistralEndpoint : opts.Endpoint!, UriKind.Absolute);
-                var client = new OpenAIClient(new ApiKeyCredential(opts.ApiKey!), new OpenAIClientOptions { Endpoint = uri });
-                var chatClient = client.GetChatClient(opts.ModelId!);
-                IChatClient ichatClient = chatClient.AsIChatClient();
-                AIAgent agent = ichatClient.AsAIAgent(instructions: instructions ?? "You are a helpful assistant.", name: opts.ModelId);
-                return new ValueTask<AIAgent>(agent);
-            }
+            AgentFactory = instructions is null ? static (opts, _) => CreateAgent(opts, "You are a helpful assistant.") : WithInstructions(instructions)
         };
 
         return pool.Add(poolId, key, options, cancellationToken);
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private static Func<MafOptions, CancellationToken, ValueTask<AIAgent>> WithInstructions(string instructions) =>
+        (options, _) => CreateAgent(options, instructions);
+
+    private static ValueTask<AIAgent> CreateAgent(MafOptions opts, string instructions)
+    {
+        Uri uri = new Uri(string.IsNullOrEmpty(opts.Endpoint) ? DefaultMistralEndpoint : opts.Endpoint!, UriKind.Absolute);
+        var client = new OpenAIClient(new ApiKeyCredential(opts.ApiKey!), new OpenAIClientOptions { Endpoint = uri });
+        var chatClient = client.GetChatClient(opts.ModelId!);
+        IChatClient ichatClient = chatClient.AsIChatClient();
+        AIAgent agent = ichatClient.AsAIAgent(instructions: instructions, name: opts.ModelId);
+        return new ValueTask<AIAgent>(agent);
     }
 
     /// <summary>
